@@ -1,0 +1,1518 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Typing Rain</title>
+    <style>
+      :root {
+        --panel: rgba(10, 16, 34, 0.66);
+        --panel2: rgba(12, 20, 44, 0.55);
+        --stroke: rgba(255, 255, 255, 0.14);
+        --text: rgba(240, 247, 255, 0.94);
+        --muted: rgba(240, 247, 255, 0.7);
+        --good: rgba(120, 220, 170, 0.9);
+        --bad: rgba(255, 120, 130, 0.95);
+        --shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        margin: 0;
+        font-family:
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          Segoe UI,
+          Roboto,
+          Helvetica,
+          Arial,
+          "Apple Color Emoji",
+          "Segoe UI Emoji";
+        color: var(--text);
+        background: radial-gradient(
+          1200px 600px at 50% 10%,
+          #1b2b66 0%,
+          #0b1022 45%,
+          #070913 100%
+        );
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px;
+      }
+
+      .app {
+        width: min(1040px, 96vw);
+        height: min(760px, 92vh);
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 4px 2px;
+      }
+
+      .title {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        line-height: 1.1;
+      }
+      .title h1 {
+        margin: 0;
+        font-size: 22px;
+        letter-spacing: 0.2px;
+        font-weight: 800;
+      }
+      .title .sub {
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+
+      .hud {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        align-items: center;
+      }
+
+      .pill {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        padding: 10px 12px;
+        background: var(--panel);
+        border: 1px solid var(--stroke);
+        border-radius: 999px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        min-width: 130px;
+        justify-content: space-between;
+      }
+      .pill .k {
+        font-size: 12px;
+        color: var(--muted);
+        letter-spacing: 0.25px;
+        text-transform: uppercase;
+      }
+      .pill .v {
+        font-variant-numeric: tabular-nums;
+        font-size: 14px;
+        font-weight: 750;
+        color: var(--text);
+      }
+
+      .game {
+        position: relative;
+        flex: 1;
+        border-radius: 18px;
+        overflow: hidden;
+        box-shadow: var(--shadow);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: linear-gradient(
+          180deg,
+          rgba(15, 26, 54, 0.75),
+          rgba(6, 7, 14, 0.9)
+        );
+      }
+
+      /* Background scene layer */
+      #scene {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        filter: saturate(1.05) contrast(1.04);
+      }
+      #scene svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      /* Rain streaks overlay (background ambience) */
+      #rainFX {
+        position: absolute;
+        inset: -120px;
+        z-index: 1;
+        opacity: 0.4;
+        mix-blend-mode: screen;
+        background: repeating-linear-gradient(
+          135deg,
+          rgba(255, 255, 255, 0.16) 0px,
+          rgba(255, 255, 255, 0.16) 1px,
+          rgba(255, 255, 255, 0) 3px,
+          rgba(255, 255, 255, 0) 10px
+        );
+        animation: rainMove 0.75s linear infinite;
+      }
+      @keyframes rainMove {
+        from {
+          transform: translate3d(-90px, -90px, 0);
+        }
+        to {
+          transform: translate3d(0, 0, 0);
+        }
+      }
+
+      /* Occasional lightning flash */
+      #flash {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        opacity: 0;
+        background:
+          radial-gradient(
+            900px 420px at 60% 10%,
+            rgba(210, 235, 255, 0.65),
+            rgba(255, 255, 255, 0) 60%
+          ),
+          linear-gradient(
+            180deg,
+            rgba(255, 255, 255, 0.08),
+            rgba(255, 255, 255, 0)
+          );
+        transition: opacity 120ms ease-out;
+        pointer-events: none;
+      }
+      #flash.on {
+        opacity: 1;
+      }
+
+      /* Low fog / ground haze */
+      #haze {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 28%;
+        z-index: 2;
+        background: linear-gradient(
+          to top,
+          rgba(0, 0, 0, 0.62),
+          rgba(0, 0, 0, 0.08),
+          rgba(0, 0, 0, 0)
+        );
+        pointer-events: none;
+      }
+
+      /* Word drops layer */
+      #drops {
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+      }
+
+      .drop {
+        position: absolute;
+        left: 0;
+        top: 0;
+        transform: translate3d(var(--x), var(--y), 0);
+        padding: 7px 11px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(16, 26, 52, 0.6);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        box-shadow: 0 12px 34px rgba(0, 0, 0, 0.35);
+        letter-spacing: 0.15px;
+        font-weight: 750;
+        font-size: clamp(13px, 1.7vw, 17px);
+        user-select: none;
+        white-space: nowrap;
+        text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+        will-change: transform;
+      }
+
+      /* "Raindrop tail" behind each word */
+      .drop::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: calc(-1 * var(--tail, 120px));
+        width: 2px;
+        height: var(--tail, 120px);
+        transform: translateX(-50%);
+        background: linear-gradient(
+          to bottom,
+          rgba(255, 255, 255, 0),
+          rgba(255, 255, 255, 0.34),
+          rgba(255, 255, 255, 0.06),
+          rgba(255, 255, 255, 0)
+        );
+        opacity: 0.95;
+        filter: blur(0.35px);
+      }
+
+      .drop .prefix {
+        color: rgba(255, 255, 255, 0.98);
+      }
+      .drop .rest {
+        color: rgba(255, 255, 255, 0.7);
+      }
+
+      .drop.target {
+        border-color: rgba(150, 210, 255, 0.65);
+        background: rgba(60, 140, 255, 0.18);
+        box-shadow:
+          0 0 0 2px rgba(120, 190, 255, 0.14),
+          0 14px 42px rgba(0, 0, 0, 0.38);
+      }
+      .drop.target .rest {
+        color: rgba(255, 255, 255, 0.78);
+      }
+
+      .drop.hit {
+        animation: pop 220ms ease-out forwards;
+      }
+      .drop.miss {
+        animation: splash 260ms ease-out forwards;
+      }
+      @keyframes pop {
+        to {
+          transform: translate3d(var(--x), var(--y), 0) scale(1.18);
+          opacity: 0;
+        }
+      }
+      @keyframes splash {
+        to {
+          transform: translate3d(var(--x), var(--y), 0) scale(1.1);
+          opacity: 0;
+          filter: blur(1px);
+        }
+      }
+
+      /* Overlay (start/pause/game over) */
+      .overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 4;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 20px;
+        background: rgba(0, 0, 0, 0.38);
+        backdrop-filter: blur(3px);
+        -webkit-backdrop-filter: blur(3px);
+        transition: opacity 180ms ease;
+      }
+      .overlay.hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .overlayCard {
+        max-width: 560px;
+        width: min(560px, 92%);
+        border-radius: 16px;
+        padding: 18px 16px;
+        background: rgba(10, 14, 30, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+      }
+      .overlayCard h2 {
+        margin: 0 0 8px 0;
+        font-size: 20px;
+        letter-spacing: 0.2px;
+      }
+      .overlayCard p {
+        margin: 0 0 10px 0;
+        color: var(--muted);
+        line-height: 1.35;
+        font-size: 13.5px;
+      }
+      .overlayCard .tips {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 10px;
+        text-align: left;
+      }
+      .tip {
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        color: rgba(240, 247, 255, 0.85);
+        font-size: 12.5px;
+        line-height: 1.25;
+      }
+      .kbd {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(255, 255, 255, 0.06);
+        font-variant-numeric: tabular-nums;
+        font-weight: 750;
+        font-size: 12px;
+        color: rgba(255, 255, 255, 0.92);
+      }
+
+      /* Controls */
+      .controls {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+
+      .inputWrap {
+        flex: 1;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 10px 12px;
+        border-radius: 14px;
+        background: var(--panel2);
+        border: 1px solid var(--stroke);
+        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.3);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+      }
+
+      #typeBox {
+        flex: 1;
+        border: none;
+        outline: none;
+        background: transparent;
+        color: var(--text);
+        font-size: 16px;
+        font-weight: 650;
+        letter-spacing: 0.15px;
+        padding: 6px 2px;
+      }
+      #typeBox::placeholder {
+        color: rgba(240, 247, 255, 0.55);
+        font-weight: 600;
+      }
+
+      .btn {
+        appearance: none;
+        border: none;
+        cursor: pointer;
+        padding: 11px 12px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: rgba(240, 247, 255, 0.92);
+        font-weight: 800;
+        letter-spacing: 0.2px;
+        transition:
+          transform 80ms ease,
+          background 140ms ease;
+        user-select: none;
+        white-space: nowrap;
+      }
+      .btn:hover {
+        background: rgba(255, 255, 255, 0.12);
+      }
+      .btn:active {
+        transform: translateY(1px);
+      }
+      .btn.primary {
+        background: rgba(90, 160, 255, 0.22);
+        border-color: rgba(140, 200, 255, 0.35);
+      }
+
+      .statusDot {
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.35);
+        box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.1);
+      }
+      .statusDot.running {
+        background: rgba(120, 230, 180, 0.9);
+        box-shadow: 0 0 0 3px rgba(120, 230, 180, 0.18);
+      }
+      .statusDot.paused {
+        background: rgba(255, 210, 120, 0.92);
+        box-shadow: 0 0 0 3px rgba(255, 210, 120, 0.16);
+      }
+      .statusDot.stopped {
+        background: rgba(255, 255, 255, 0.35);
+      }
+
+      .shake {
+        animation: shake 180ms ease-in-out;
+      }
+      @keyframes shake {
+        0% {
+          transform: translateX(0);
+        }
+        25% {
+          transform: translateX(-5px);
+        }
+        55% {
+          transform: translateX(4px);
+        }
+        80% {
+          transform: translateX(-3px);
+        }
+        100% {
+          transform: translateX(0);
+        }
+      }
+
+      .pulseGood {
+        animation: pulseGood 240ms ease-out;
+      }
+      @keyframes pulseGood {
+        from {
+          box-shadow: 0 0 0 0 rgba(120, 220, 170, 0);
+        }
+        40% {
+          box-shadow: 0 0 0 6px rgba(120, 220, 170, 0.18);
+        }
+        to {
+          box-shadow: 0 0 0 0 rgba(120, 220, 170, 0);
+        }
+      }
+
+      @media (max-width: 780px) {
+        .pill {
+          min-width: 118px;
+        }
+        .overlayCard .tips {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #rainFX {
+          animation: none;
+        }
+        .drop.hit,
+        .drop.miss {
+          animation: none;
+          opacity: 0;
+        }
+        #flash {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="app" id="app">
+      <div class="topbar">
+        <div class="title">
+          <h1>Typing Rain</h1>
+          <div class="sub">
+            Type the falling words before they reach the bottom.
+          </div>
+        </div>
+
+        <div class="hud" aria-label="Game stats">
+          <div class="pill">
+            <span class="k">Score</span><span class="v" id="score">0</span>
+          </div>
+          <div class="pill">
+            <span class="k">Level</span><span class="v" id="level">1</span>
+          </div>
+          <div class="pill">
+            <span class="k">Accuracy</span
+            ><span class="v" id="accuracy">100%</span>
+          </div>
+          <div class="pill">
+            <span class="k">Misses</span><span class="v" id="misses">0/10</span>
+          </div>
+        </div>
+      </div>
+
+      <div
+        class="game"
+        id="game"
+        role="application"
+        aria-label="Typing Rain game"
+      >
+        <div id="scene" aria-hidden="true">
+          <!-- City skyline background (inline SVG so this is a single-file app) -->
+          <svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice">
+            <defs>
+              <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0a1030" />
+                <stop offset="50%" stop-color="#121e44" />
+                <stop offset="100%" stop-color="#05060d" />
+              </linearGradient>
+
+              <radialGradient id="moonGlow" cx="50%" cy="50%" r="60%">
+                <stop offset="0%" stop-color="#e9f7ff" stop-opacity="0.95" />
+                <stop offset="45%" stop-color="#cfe9ff" stop-opacity="0.35" />
+                <stop offset="100%" stop-color="#cfe9ff" stop-opacity="0" />
+              </radialGradient>
+
+              <linearGradient id="horizon" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#a7d7ff" stop-opacity="0.16" />
+                <stop offset="100%" stop-color="#a7d7ff" stop-opacity="0" />
+              </linearGradient>
+
+              <pattern
+                id="windows"
+                width="26"
+                height="24"
+                patternUnits="userSpaceOnUse"
+              >
+                <rect width="26" height="24" fill="none" />
+                <rect
+                  x="6"
+                  y="6"
+                  width="6"
+                  height="8"
+                  fill="#ffd36e"
+                  opacity="0.22"
+                />
+                <rect
+                  x="16"
+                  y="6"
+                  width="6"
+                  height="8"
+                  fill="#ffd36e"
+                  opacity="0.14"
+                />
+                <rect
+                  x="6"
+                  y="16"
+                  width="6"
+                  height="6"
+                  fill="#ffd36e"
+                  opacity="0.10"
+                />
+                <rect
+                  x="16"
+                  y="16"
+                  width="6"
+                  height="6"
+                  fill="#ffd36e"
+                  opacity="0.18"
+                />
+              </pattern>
+
+              <filter
+                id="softGlow"
+                x="-20%"
+                y="-20%"
+                width="140%"
+                height="140%"
+              >
+                <feGaussianBlur stdDeviation="6" result="blur" />
+                <feColorMatrix
+                  in="blur"
+                  type="matrix"
+                  values="1 0 0 0 0
+                        0 1 0 0 0
+                        0 0 1 0 0
+                        0 0 0 0.55 0"
+                  result="glow"
+                />
+                <feMerge>
+                  <feMergeNode in="glow" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+
+            <!-- Sky -->
+            <rect width="1200" height="700" fill="url(#sky)" />
+
+            <!-- Stars -->
+            <g opacity="0.7">
+              <circle cx="110" cy="120" r="1.2" fill="#d7ecff" />
+              <circle cx="220" cy="78" r="1.0" fill="#d7ecff" />
+              <circle cx="340" cy="140" r="1.1" fill="#d7ecff" />
+              <circle cx="460" cy="90" r="1.0" fill="#d7ecff" />
+              <circle cx="610" cy="130" r="1.3" fill="#d7ecff" />
+              <circle cx="740" cy="70" r="1.0" fill="#d7ecff" />
+              <circle cx="860" cy="110" r="1.2" fill="#d7ecff" />
+              <circle cx="980" cy="85" r="1.1" fill="#d7ecff" />
+              <circle cx="1040" cy="150" r="0.9" fill="#d7ecff" />
+              <circle cx="170" cy="170" r="0.9" fill="#d7ecff" />
+              <circle cx="560" cy="60" r="0.9" fill="#d7ecff" />
+              <circle cx="690" cy="170" r="1.0" fill="#d7ecff" />
+            </g>
+
+            <!-- Moon -->
+            <g filter="url(#softGlow)">
+              <circle cx="930" cy="130" r="72" fill="url(#moonGlow)" />
+              <circle cx="930" cy="130" r="26" fill="#e9f7ff" opacity="0.35" />
+            </g>
+
+            <!-- Horizon haze -->
+            <rect y="330" width="1200" height="220" fill="url(#horizon)" />
+
+            <!-- City skyline (layer 1 - far) -->
+            <g opacity="0.85">
+              <rect x="0" y="370" width="120" height="340" fill="#081026" />
+              <rect x="80" y="340" width="160" height="360" fill="#0a1430" />
+              <rect x="210" y="390" width="140" height="320" fill="#091228" />
+              <rect x="300" y="320" width="180" height="400" fill="#0b1736" />
+              <rect x="470" y="410" width="120" height="310" fill="#091229" />
+              <rect x="560" y="350" width="160" height="370" fill="#0a1531" />
+              <rect x="700" y="385" width="140" height="340" fill="#091228" />
+              <rect x="820" y="330" width="170" height="390" fill="#0b1736" />
+              <rect x="960" y="400" width="140" height="320" fill="#091229" />
+              <rect x="1080" y="360" width="120" height="360" fill="#081026" />
+            </g>
+
+            <!-- City skyline (layer 2 - near) -->
+            <g opacity="0.98">
+              <rect x="10" y="410" width="170" height="310" fill="#070c1e" />
+              <rect
+                x="40"
+                y="410"
+                width="170"
+                height="310"
+                fill="url(#windows)"
+                opacity="0.18"
+              />
+
+              <rect x="160" y="360" width="220" height="360" fill="#060a18" />
+              <rect
+                x="180"
+                y="360"
+                width="220"
+                height="360"
+                fill="url(#windows)"
+                opacity="0.16"
+              />
+
+              <rect x="350" y="430" width="140" height="290" fill="#070c1e" />
+              <rect
+                x="365"
+                y="430"
+                width="140"
+                height="290"
+                fill="url(#windows)"
+                opacity="0.17"
+              />
+
+              <rect x="480" y="300" width="250" height="420" fill="#050812" />
+              <rect
+                x="505"
+                y="300"
+                width="250"
+                height="420"
+                fill="url(#windows)"
+                opacity="0.15"
+              />
+
+              <rect x="710" y="420" width="180" height="300" fill="#070c1e" />
+              <rect
+                x="725"
+                y="420"
+                width="180"
+                height="300"
+                fill="url(#windows)"
+                opacity="0.16"
+              />
+
+              <rect x="870" y="355" width="240" height="365" fill="#060a18" />
+              <rect
+                x="895"
+                y="355"
+                width="240"
+                height="365"
+                fill="url(#windows)"
+                opacity="0.14"
+              />
+
+              <!-- antennas -->
+              <rect
+                x="600"
+                y="270"
+                width="4"
+                height="40"
+                fill="#8ab8d8"
+                opacity="0.35"
+              />
+              <rect
+                x="602"
+                y="250"
+                width="2"
+                height="24"
+                fill="#8ab8d8"
+                opacity="0.25"
+              />
+              <rect
+                x="980"
+                y="320"
+                width="4"
+                height="35"
+                fill="#8ab8d8"
+                opacity="0.30"
+              />
+            </g>
+
+            <!-- Ground -->
+            <rect
+              y="610"
+              width="1200"
+              height="90"
+              fill="#03040a"
+              opacity="0.95"
+            />
+          </svg>
+
+          <div id="rainFX"></div>
+          <div id="flash"></div>
+          <div id="haze"></div>
+        </div>
+
+        <div id="drops" aria-hidden="true"></div>
+
+        <div class="overlay" id="overlay" aria-live="polite">
+          <div class="overlayCard" id="overlayCard">
+            <!-- Filled by JS -->
+          </div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="inputWrap" id="inputWrap">
+          <span
+            class="statusDot stopped"
+            id="statusDot"
+            aria-hidden="true"
+          ></span>
+          <input
+            id="typeBox"
+            type="text"
+            inputmode="latin"
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck="false"
+            placeholder="Type a falling word, then press Enter…"
+            disabled
+            aria-label="Type words here and press Enter"
+          />
+        </div>
+
+        <button
+          class="btn primary"
+          id="startBtn"
+          title="Start / Resume (Enter)"
+        >
+          Start
+        </button>
+        <button class="btn" id="pauseBtn" title="Pause (Esc)" disabled>
+          Pause
+        </button>
+        <button class="btn" id="restartBtn" title="Restart (R)">Restart</button>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        // ----- Word bank (tweak freely) -----
+        const WORDS = [
+          "rain",
+          "city",
+          "storm",
+          "cloud",
+          "wind",
+          "night",
+          "lamp",
+          "street",
+          "glow",
+          "mist",
+          "drip",
+          "drop",
+          "sky",
+          "moon",
+          "umbrella",
+          "puddle",
+          "thunder",
+          "lightning",
+          "forecast",
+          "downpour",
+          "drizzle",
+          "monsoon",
+          "gust",
+          "squall",
+          "neon",
+          "asphalt",
+          "sidewalk",
+          "subway",
+          "traffic",
+          "alley",
+          "tower",
+          "window",
+          "rooftop",
+          "skyline",
+          "bridge",
+          "signal",
+          "station",
+          "battery",
+          "charger",
+          "keyboard",
+          "screen",
+          "cursor",
+          "browser",
+          "window",
+          "tab",
+          "scroll",
+          "syntax",
+          "script",
+          "object",
+          "method",
+          "string",
+          "number",
+          "boolean",
+          "array",
+          "module",
+          "bundle",
+          "deploy",
+          "commit",
+          "branch",
+          "merge",
+          "rebase",
+          "review",
+          "server",
+          "client",
+          "socket",
+          "packet",
+          "latency",
+          "cache",
+          "memory",
+          "thread",
+          "process",
+          "binary",
+          "compile",
+          "runtime",
+          "timeout",
+          "promise",
+          "await",
+          "callback",
+          "variable",
+          "function",
+          "closure",
+          "context",
+          "pointer",
+          "segment",
+          "network",
+          "storage",
+          "database",
+          "query",
+          "index",
+          "schema",
+          "router",
+          "request",
+          "response",
+          "header",
+          "cookie",
+          "session",
+          "token",
+          "encrypt",
+          "cipher",
+          "vector",
+          "matrix",
+          "signal",
+          "filter",
+          "spectrum",
+          "fractal",
+          "gravity",
+          "orbit",
+          "planet",
+          "comet",
+          "asteroid",
+          "horizon",
+          "twilight",
+          "midnight",
+          "afterglow",
+          "reflection",
+          "shimmer",
+          "silhouette",
+          "skyscraper",
+          "billboard",
+          "intersect",
+          "optimize",
+          "pipeline",
+          "throughput",
+          "bandwidth",
+          "framework",
+          "component",
+          "refactor",
+          "interface",
+          "iteration",
+          "difficulty",
+          "accuracy",
+          "streak",
+          "multiplier",
+          "momentum",
+          "precision",
+          "focus",
+          "practice",
+          "resilience",
+          "discipline",
+          "rhythm",
+          "flowstate",
+          "calibrate",
+          "synchronize",
+          "velocity",
+          "trajectory",
+          "turbulence",
+        ];
+
+        // ----- Difficulty / scoring knobs -----
+        const MAX_MISSES = 10;
+        const LEVEL_EVERY_MS = 20000; // every 20s, difficulty increases
+        const BASE_SPAWN_MS = 1150; // spawn rate at level 1
+        const MIN_SPAWN_MS = 360; // fastest spawn cap
+        const SPAWN_STEP_MS = 85; // how much spawn interval shrinks per level
+        const BASE_SPEED_PX = 78; // falling speed at level 1
+        const SPEED_GROWTH = 1.12; // multiplier per level
+        const BOTTOM_PADDING = 58; // safe area above bottom for misses
+        const DT_CAP = 0.04; // cap dt to avoid huge jumps (tab switch)
+
+        // ----- DOM -----
+        const gameEl = document.getElementById("game");
+        const dropsEl = document.getElementById("drops");
+        const overlayEl = document.getElementById("overlay");
+        const overlayCard = document.getElementById("overlayCard");
+        const typeBox = document.getElementById("typeBox");
+        const inputWrap = document.getElementById("inputWrap");
+        const startBtn = document.getElementById("startBtn");
+        const pauseBtn = document.getElementById("pauseBtn");
+        const restartBtn = document.getElementById("restartBtn");
+        const statusDot = document.getElementById("statusDot");
+        const flashEl = document.getElementById("flash");
+
+        const scoreEl = document.getElementById("score");
+        const levelEl = document.getElementById("level");
+        const accuracyEl = document.getElementById("accuracy");
+        const missesEl = document.getElementById("misses");
+
+        // ----- State -----
+        let rect = gameEl.getBoundingClientRect();
+        let W = rect.width;
+        let H = rect.height;
+        let bottomLimit = H - BOTTOM_PADDING;
+
+        let running = false;
+        let startTs = 0;
+        let lastTs = 0;
+        let pausedElapsed = 0;
+        let nextSpawnTs = 0;
+
+        let level = 1;
+        let score = 0;
+        let misses = 0;
+
+        let typedTotal = 0;
+        let typedCorrect = 0;
+        let streak = 0;
+
+        let drops = [];
+        let dropId = 0;
+        let targetId = null;
+
+        // lightning timing
+        let nextLightningAt = 0;
+
+        function clamp(n, a, b) {
+          return Math.max(a, Math.min(b, n));
+        }
+        function rand(min, max) {
+          return min + Math.random() * (max - min);
+        }
+
+        function formatPct(x) {
+          const pct = clamp(x * 100, 0, 100);
+          return `${pct.toFixed(pct === 100 ? 0 : 1)}%`;
+        }
+
+        function calcLevel(elapsedMs) {
+          return 1 + Math.floor(elapsedMs / LEVEL_EVERY_MS);
+        }
+
+        function spawnIntervalForLevel(lv) {
+          return Math.max(
+            MIN_SPAWN_MS,
+            BASE_SPAWN_MS - (lv - 1) * SPAWN_STEP_MS,
+          );
+        }
+
+        function baseSpeedForLevel(lv) {
+          return BASE_SPEED_PX * Math.pow(SPEED_GROWTH, lv - 1);
+        }
+
+        function pickWord(lv) {
+          // Increase difficulty by biasing toward longer words as level rises.
+          const minLen = clamp(3 + Math.floor((lv - 1) * 0.6), 3, 8);
+          const maxLen = clamp(6 + Math.floor((lv - 1) * 0.9), 6, 14);
+
+          // Try a few times to pick a non-duplicate (keeps screen readable).
+          for (let tries = 0; tries < 12; tries++) {
+            const w = WORDS[(Math.random() * WORDS.length) | 0];
+            if (
+              w.length >= minLen &&
+              w.length <= maxLen &&
+              !drops.some((d) => d.word === w)
+            ) {
+              return w;
+            }
+          }
+
+          // Fallback.
+          return WORDS[(Math.random() * WORDS.length) | 0];
+        }
+
+        function updateHUD() {
+          scoreEl.textContent = String(score);
+          levelEl.textContent = String(level);
+          missesEl.textContent = `${misses}/${MAX_MISSES}`;
+
+          const acc = typedTotal > 0 ? typedCorrect / typedTotal : 1;
+          accuracyEl.textContent = formatPct(acc);
+        }
+
+        function setStatus(mode) {
+          statusDot.classList.remove("running", "paused", "stopped");
+          if (mode === "running") statusDot.classList.add("running");
+          else if (mode === "paused") statusDot.classList.add("paused");
+          else statusDot.classList.add("stopped");
+        }
+
+        function setOverlay(html, show) {
+          overlayCard.innerHTML = html;
+          overlayEl.classList.toggle("hidden", !show);
+        }
+
+        function showStartOverlay() {
+          setOverlay(
+            `
+          <h2>Welcome to <span style="white-space:nowrap;">Typing Rain</span></h2>
+          <p>
+            Words fall like raindrops. Type one and press <span class="kbd">Enter</span> before it hits the bottom.
+            Difficulty increases over time (faster rain, tougher words).
+          </p>
+          <div class="tips">
+            <div class="tip"><b>How to play:</b><br/>Type a word → <span class="kbd">Enter</span> to clear it.</div>
+            <div class="tip"><b>Targeting:</b><br/>The best match (closest to bottom) highlights as you type.</div>
+            <div class="tip"><b>Controls:</b><br/><span class="kbd">Enter</span> start/resume • <span class="kbd">Esc</span> pause • <span class="kbd">R</span> restart</div>
+            <div class="tip"><b>Stats:</b><br/>Score, accuracy, and misses track your run.</div>
+          </div>
+          <p style="margin-top:12px; color: rgba(240,247,255,0.85);">
+            Click <b>Start</b> or press <span class="kbd">Enter</span>.
+          </p>
+        `,
+            true,
+          );
+        }
+
+        function showPausedOverlay() {
+          setOverlay(
+            `
+          <h2>Paused</h2>
+          <p>Press <span class="kbd">Enter</span> to resume, or <span class="kbd">R</span> to restart.</p>
+        `,
+            true,
+          );
+        }
+
+        function showGameOverOverlay() {
+          const acc = typedTotal > 0 ? typedCorrect / typedTotal : 1;
+          setOverlay(
+            `
+          <h2>Storm Over</h2>
+          <p>
+            Final score: <b>${score}</b> • Level reached: <b>${level}</b> • Accuracy: <b>${formatPct(acc)}</b>
+          </p>
+          <p>Press <span class="kbd">R</span> to restart or click <b>Restart</b>.</p>
+        `,
+            true,
+          );
+        }
+
+        function clearDrops() {
+          drops.forEach((d) => d.el.remove());
+          drops = [];
+          targetId = null;
+        }
+
+        function resetGame() {
+          running = false;
+          pausedElapsed = 0;
+          lastTs = 0;
+          nextSpawnTs = 0;
+
+          level = 1;
+          score = 0;
+          misses = 0;
+
+          typedTotal = 0;
+          typedCorrect = 0;
+          streak = 0;
+
+          clearDrops();
+          updateHUD();
+
+          typeBox.value = "";
+          typeBox.disabled = true;
+          pauseBtn.disabled = true;
+          startBtn.textContent = "Start";
+          setStatus("stopped");
+          showStartOverlay();
+        }
+
+        function resize() {
+          rect = gameEl.getBoundingClientRect();
+          W = rect.width;
+          H = rect.height;
+          bottomLimit = H - BOTTOM_PADDING;
+        }
+        window.addEventListener("resize", resize);
+
+        function makeDrop(ts) {
+          const word = pickWord(level);
+
+          const el = document.createElement("div");
+          el.className = "drop";
+          el.style.setProperty("--x", "0px");
+          el.style.setProperty("--y", "-40px");
+
+          const prefixEl = document.createElement("span");
+          prefixEl.className = "prefix";
+          const restEl = document.createElement("span");
+          restEl.className = "rest";
+          restEl.textContent = word;
+
+          el.append(prefixEl, restEl);
+          dropsEl.appendChild(el);
+
+          // Measure, then place within bounds.
+          const w = el.getBoundingClientRect().width;
+          const baseX = clamp(rand(10, W - 10 - w), 8, Math.max(8, W - w - 8));
+
+          const baseSpeed = baseSpeedForLevel(level);
+          const speed = baseSpeed * rand(0.88, 1.18);
+
+          // Tail length scales with speed (capped).
+          el.style.setProperty(
+            "--tail",
+            `${clamp(80 + speed * 0.9, 90, 180)}px`,
+          );
+          el.style.setProperty("--x", `${baseX}px`);
+
+          const d = {
+            id: ++dropId,
+            word,
+            y: rand(-80, -35),
+            baseX,
+            speed,
+            amp: rand(6, 18),
+            freq: rand(0.8, 1.6),
+            phase: rand(0, Math.PI * 2),
+            el,
+            prefixEl,
+            restEl,
+          };
+
+          el.style.setProperty("--y", `${d.y}px`);
+          drops.push(d);
+
+          // retarget based on current input
+          updateTargeting();
+        }
+
+        function updateDropText(d, typed) {
+          if (d.id === targetId && typed && d.word.startsWith(typed)) {
+            d.prefixEl.textContent = typed;
+            d.restEl.textContent = d.word.slice(typed.length);
+          } else {
+            d.prefixEl.textContent = "";
+            d.restEl.textContent = d.word;
+          }
+        }
+
+        function updateTargeting() {
+          const typed = typeBox.value.trim();
+          let target = null;
+
+          if (typed) {
+            for (const d of drops) {
+              if (d.word.startsWith(typed)) {
+                if (!target || d.y > target.y) target = d; // closest to bottom
+              }
+            }
+          }
+
+          targetId = target ? target.id : null;
+
+          for (const d of drops) {
+            d.el.classList.toggle("target", d.id === targetId);
+            updateDropText(d, typed);
+          }
+        }
+
+        function removeDrop(d, className) {
+          d.el.classList.add(className);
+          d.el.style.setProperty("--y", `${d.y}px`);
+          // remove after animation
+          setTimeout(() => d.el.remove(), 260);
+          drops = drops.filter((x) => x !== d);
+        }
+
+        function onMiss(d) {
+          misses++;
+          streak = 0;
+          removeDrop(d, "miss");
+          updateHUD();
+
+          if (misses >= MAX_MISSES) {
+            endGame();
+          } else {
+            // subtle shake for feedback
+            inputWrap.classList.remove("shake");
+            void inputWrap.offsetWidth;
+            inputWrap.classList.add("shake");
+          }
+        }
+
+        function scoreForWord(word) {
+          // Score scales with level + length + streak
+          const base = 10 + level * 2;
+          const lengthBonus = Math.round(word.length * (2.0 + level * 0.12));
+          const streakBonus = Math.min(18, streak);
+          return base + lengthBonus + streakBonus;
+        }
+
+        function flashLightning(ts) {
+          flashEl.classList.add("on");
+          setTimeout(() => flashEl.classList.remove("on"), 110);
+          // schedule next lightning
+          nextLightningAt = ts + rand(5500, 14000);
+        }
+
+        function submitTyped() {
+          const typed = typeBox.value.trim();
+          if (!typed) return;
+
+          typedTotal += typed.length;
+
+          let hit = null;
+
+          // Prefer targeted drop (the one highlighted).
+          if (targetId) {
+            hit =
+              drops.find((d) => d.id === targetId && d.word === typed) || null;
+          }
+
+          // Otherwise allow exact match on any active drop.
+          if (!hit) {
+            hit = drops.find((d) => d.word === typed) || null;
+          }
+
+          if (hit) {
+            typedCorrect += typed.length;
+            streak++;
+            score += scoreForWord(typed);
+
+            removeDrop(hit, "hit");
+            updateHUD();
+
+            // visual "good" pulse
+            inputWrap.classList.remove("pulseGood");
+            void inputWrap.offsetWidth;
+            inputWrap.classList.add("pulseGood");
+          } else {
+            // penalty (keeps pressure up without feeling too harsh)
+            streak = 0;
+            score = Math.max(0, score - (4 + level));
+
+            inputWrap.classList.remove("shake");
+            void inputWrap.offsetWidth;
+            inputWrap.classList.add("shake");
+            updateHUD();
+          }
+
+          typeBox.value = "";
+          updateTargeting();
+        }
+
+        function tick(ts) {
+          if (!running) return;
+
+          if (!lastTs) lastTs = ts;
+          const dt = Math.min(DT_CAP, (ts - lastTs) / 1000);
+          lastTs = ts;
+
+          const elapsed = ts - startTs;
+          level = calcLevel(elapsed);
+
+          // spawn control
+          const spawnEvery = spawnIntervalForLevel(level);
+          if (ts >= nextSpawnTs) {
+            makeDrop(ts);
+            nextSpawnTs = ts + spawnEvery;
+          }
+
+          // occasional lightning (visual only)
+          if (ts >= nextLightningAt) {
+            // small chance per check to keep it feeling random
+            if (Math.random() < 0.75) flashLightning(ts);
+            else nextLightningAt = ts + rand(1200, 3500);
+          }
+
+          // update drops
+          const toMiss = [];
+          for (const d of drops) {
+            d.y += d.speed * dt;
+
+            const wind = Math.sin((ts / 1000) * d.freq + d.phase) * d.amp;
+            const x = d.baseX + wind;
+
+            d.el.style.setProperty("--x", `${x}px`);
+            d.el.style.setProperty("--y", `${d.y}px`);
+
+            if (d.y >= bottomLimit) {
+              toMiss.push(d);
+            }
+          }
+
+          // handle misses after loop
+          for (const d of toMiss) onMiss(d);
+
+          updateHUD();
+          requestAnimationFrame(tick);
+        }
+
+        function startGame() {
+          if (running) return;
+
+          running = true;
+          typeBox.disabled = false;
+          pauseBtn.disabled = false;
+          restartBtn.disabled = false;
+          startBtn.textContent = "Resume";
+          setStatus("running");
+
+          overlayEl.classList.add("hidden");
+          typeBox.focus();
+
+          // resume timing
+          startTs = performance.now() - pausedElapsed;
+          lastTs = 0;
+          nextSpawnTs = performance.now() + 380;
+          nextLightningAt = performance.now() + rand(2200, 6800);
+
+          requestAnimationFrame(tick);
+        }
+
+        function pauseGame() {
+          if (!running) return;
+
+          running = false;
+          pausedElapsed = performance.now() - startTs;
+
+          setStatus("paused");
+          showPausedOverlay();
+          typeBox.blur();
+        }
+
+        function endGame() {
+          running = false;
+          pausedElapsed = 0;
+          typeBox.disabled = true;
+          pauseBtn.disabled = true;
+          setStatus("stopped");
+          showGameOverOverlay();
+        }
+
+        // ----- Events -----
+        typeBox.addEventListener("input", updateTargeting);
+
+        typeBox.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            if (!running) {
+              startGame();
+            } else {
+              submitTyped();
+            }
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            if (running) pauseGame();
+            else startGame();
+          }
+        });
+
+        startBtn.addEventListener("click", () => {
+          if (running) return; // already running
+          // if paused or stopped -> start/resume
+          startGame();
+        });
+
+        pauseBtn.addEventListener("click", () => {
+          if (!running) return;
+          pauseGame();
+        });
+
+        restartBtn.addEventListener("click", () => {
+          if (running) return; // already running
+          resetGame();
+        });
+
+        // Global hotkeys (avoid stealing keys while the user is typing)
+        window.addEventListener("keydown", (e) => {
+          const key = (e.key || "").toLowerCase();
+          const target = e.target;
+
+          // If user is typing in an input/textarea/contenteditable, don't hijack keys
+          const isTypingTarget =
+            target &&
+            (target.tagName === "INPUT" ||
+              target.tagName === "TEXTAREA" ||
+              target.isContentEditable);
+
+          // ✅ FIX: Only allow Restart hotkey when NOT running (paused/stopped)
+          // and NOT while typing in an input.
+          if (key === "r" && !running && !isTypingTarget) {
+            e.preventDefault();
+            resetGame();
+            return;
+          }
+
+          // Enter to start from overlay even if input isn't focused
+          if (e.key === "Enter" && typeBox.disabled && !isTypingTarget) {
+            e.preventDefault();
+            startGame();
+            return;
+          }
+
+          // Esc toggles pause/resume if focus isn't in input
+          if (
+            e.key === "Escape" &&
+            document.activeElement !== typeBox &&
+            !isTypingTarget
+          ) {
+            e.preventDefault();
+            if (running) pauseGame();
+            else startGame();
+            return;
+          }
+        });
+
+        // Init
+        resize();
+        resetGame();
+      })();
+    </script>
+  </body>
+</html>
